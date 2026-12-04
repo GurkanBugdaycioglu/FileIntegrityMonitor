@@ -23,7 +23,8 @@ namespace FimConsole
             EnsureSampleEnvironment(monitoredDir);
 
             IHashCalculator calculator = new Sha256HashCalculator();
-            IBaselineRepository repository = new CsvBaselineRepository(baselineFilePath);
+            IBaselineSigner signer = new HmacBaselineSigner("Secret-Signing-Key");
+            IBaselineRepository repository = new CsvBaselineRepository(baselineFilePath, signer);
             IAuditLogger auditLogger = new FileAuditLogger(auditLogPath);
             FimEngine engine = new FimEngine(calculator, repository, auditLogger);
 
