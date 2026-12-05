@@ -4,6 +4,7 @@ using System.Text;
 using FimCore.Interfaces;
 using FimCore.Models;
 using FimCore.Services;
+using Microsoft.Extensions.Configuration;
 
 namespace FimConsole
 {
@@ -16,14 +17,15 @@ namespace FimConsole
             Console.InputEncoding = Encoding.UTF8;
 
             string baseDir = AppContext.BaseDirectory;
-            string baselineFilePath = Path.Combine(baseDir, "baselines.csv");
-            string auditLogPath = Path.Combine(baseDir, "fim_audit.log");
-            string monitoredDir = Path.Combine(baseDir, "MonitoredFiles");
+            FimSettings settings = LoadSettings(baseDir);
+            string monitoredDir = ResolvePath(baseDir, settings.MonitoredDirectory);
+            string baselineFilePath = ResolvePath(baseDir, settings.BaselineFilePath);
+            string auditLogPath = ResolvePath(baseDir, settings.AuditLogFilePath);
 
             EnsureSampleEnvironment(monitoredDir);
 
             IHashCalculator calculator = new Sha256HashCalculator();
-            IBaselineSigner signer = new HmacBaselineSigner("Secret-Signing-Key");
+            IBaselineSigner signer = new HmacBaselineSigner(settings.SigningSecretKey);
             IBaselineRepository repository = new CsvBaselineRepository(baselineFilePath, signer);
             IAuditLogger auditLogger = new FileAuditLogger(auditLogPath);
             FimEngine engine = new FimEngine(calculator, repository, auditLogger);
@@ -35,6 +37,7 @@ namespace FimConsole
                 Console.WriteLine($"İzlenen Klasör : {monitoredDir}");
                 Console.WriteLine($"Baseline Yolu  : {baselineFilePath}");
                 Console.WriteLine($"Audit Log Yolu : {auditLogPath}");
+                Console.WriteLine($"Alt Klasörler  : {(settings.IncludeSubdirectories ? "Dahil" : "Hariç")} ({settings.DebounceMilliseconds} ms)");
                 Console.WriteLine("------------------------------------------");
                 Console.WriteLine("1. Baseline Oluştur");
                 Console.WriteLine("2. Bütünlük Doğrulaması Yap");
@@ -74,14 +77,23 @@ namespace FimConsole
                         case "3":
                             Console.Write("\nEklenecek/Güncellenecek dosya yolunu girin: ");
                             string targetFile = Console.ReadLine()?.Trim('"').Trim() ?? "";
-                            engine.AddOrUpdateFile(targetFile);
+                            string fullTargetPath = Path.GetFullPath(targetFile);
+
+                            engine.AddOrUpdateFile(fullTargetPath);
+
                             Console.ForegroundColor = ConsoleColor.Green;
                             Console.WriteLine("[BAŞARILI] Dosya baseline kaydına işlendi.");
+
+                            if (!fullTargetPath.StartsWith(monitoredDir, StringComparison.OrdinalIgnoreCase))
+                            {
+                                Console.ForegroundColor = ConsoleColor.Yellow;
+                                Console.WriteLine("[UYARI] Bu dosya izlenen klasörün dışında. Canlı izleme modunda takip edilmeyecektir.");
+                            }
                             Console.ResetColor();
                             break;
 
                         case "4":
-                            RunRealtimeMonitor(calculator, repository, auditLogger, monitoredDir);
+                            RunRealtimeMonitor(calculator, repository, auditLogger, monitoredDir, settings);
                             continue;
 
                         case "0":
@@ -106,11 +118,31 @@ namespace FimConsole
             }
         }
 
+        private static FimSettings LoadSettings(string baseDir)
+        {
+            var configuration = new ConfigurationBuilder()
+                .SetBasePath(baseDir)
+                .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+                .Build();
+
+            var settings = new FimSettings();
+            configuration.GetSection("FimSettings").Bind(settings);
+            return settings;
+        }
+
+        private static string ResolvePath(string baseDir, string configuredPath)
+        {
+            return Path.IsPathRooted(configuredPath)
+                ? Path.GetFullPath(configuredPath)
+                : Path.GetFullPath(Path.Combine(baseDir, configuredPath));
+        }
+
         private static void RunRealtimeMonitor(
             IHashCalculator calculator,
             IBaselineRepository repository,
             IAuditLogger auditLogger,
-            string monitoredDir)
+            string monitoredDir,
+            FimSettings settings)
         {
             Console.Clear();
             Console.ForegroundColor = ConsoleColor.Cyan;
@@ -119,7 +151,13 @@ namespace FimConsole
             Console.WriteLine("Durdurmak ve ana menüye dönmek için 'Q' tuşuna basın...\n");
             Console.ResetColor();
 
-            using var watcherService = new RealtimeWatcherService(calculator, repository, auditLogger);
+            using var watcherService = new RealtimeWatcherService(
+                calculator,
+                repository,
+                auditLogger,
+                settings.DebounceMilliseconds,
+                settings.IncludeSubdirectories);
+
             watcherService.OnIntegrityAlert += PrintAlert;
             watcherService.StartWatching(monitoredDir);
 

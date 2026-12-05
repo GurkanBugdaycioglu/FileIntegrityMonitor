@@ -4,5 +4,6 @@ namespace FimCore.Models
     {
         public string FilePath { get; set; }
         public string Sha256Hash { get; set; }
+        public DateTime LastUpdated { get; internal set; }
     }
 }
