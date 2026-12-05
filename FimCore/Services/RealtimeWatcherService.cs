@@ -15,17 +15,23 @@ namespace FimCore.Services
         private readonly IAuditLogger _auditLogger;
         private readonly ConcurrentDictionary<string, DateTime> _lastEventTimes = new();
         private FileSystemWatcher? _watcher;
+        private readonly int _debounceMs;
+        private readonly bool _includeSubdirectories;
 
         public event Action<IntegrityEvent>? OnIntegrityAlert;
 
         public RealtimeWatcherService(
             IHashCalculator hashCalculator,
             IBaselineRepository repository,
-            IAuditLogger auditLogger)
+            IAuditLogger auditLogger,
+            int debounceMilliseconds = 300,
+            bool includeSubdirectories = true)
         {
             _hashCalculator = hashCalculator;
             _repository = repository;
             _auditLogger = auditLogger;
+            _debounceMs = debounceMilliseconds;
+            _includeSubdirectories = includeSubdirectories;
         }
 
         public void StartWatching(string targetDirectory)
