@@ -1,0 +1,205 @@
+﻿using System;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using FimCore.Interfaces;
+using FimCore.Models;
+using FimCore.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Win32;
+
+namespace FimWpf
+{
+    public partial class MainWindow : Window
+    {
+        private readonly FimSettings _settings;
+        private readonly IHashCalculator _calculator;
+        private readonly IBaselineRepository _repository;
+        private readonly IAuditLogger _auditLogger;
+        private readonly FimEngine _engine;
+
+        private RealtimeWatcherService? _watcherService;
+        private bool _isWatching;
+        private string _monitoredDir;
+
+        public ObservableCollection<IntegrityEvent> Events { get; } = new();
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            DgEvents.ItemsSource = Events;
+
+            string baseDir = AppContext.BaseDirectory;
+            _settings = LoadSettings(baseDir);
+
+            _monitoredDir = ResolvePath(baseDir, _settings.MonitoredDirectory);
+            string baselineFilePath = ResolvePath(baseDir, _settings.BaselineFilePath);
+            string auditLogPath = ResolvePath(baseDir, _settings.AuditLogFilePath);
+
+            Directory.CreateDirectory(_monitoredDir);
+            TxtMonitoredDir.Text = _monitoredDir;
+
+            _calculator = new Sha256HashCalculator();
+            IBaselineSigner signer = new HmacBaselineSigner(_settings.SigningSecretKey);
+            _repository = new CsvBaselineRepository(baselineFilePath, signer);
+            _auditLogger = new FileAuditLogger(auditLogPath);
+            _engine = new FimEngine(_calculator, _repository, _auditLogger);
+        }
+
+        private void BtnSelectFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isWatching)
+            {
+                MessageBox.Show("Klasör değiştirmeden önce canlı izlemeyi durdurun.", "Uyarı", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var dialog = new OpenFolderDialog
+            {
+                Title = "İzlenecek Klasörü Seçin",
+                InitialDirectory = _monitoredDir
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                _monitoredDir = dialog.FolderName;
+                TxtMonitoredDir.Text = _monitoredDir;
+                SetStatus($"İzlenen klasör güncellendi: {_monitoredDir}", Brushes.DarkSlateBlue);
+            }
+        }
+
+        private void BtnCreateBaseline_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                int count = _engine.CreateBaseline(_monitoredDir);
+                SetStatus($"Başarılı: Toplam {count} dosya tarandı ve imzalı baseline oluşturuldu.", Brushes.DarkGreen);
+            }
+            catch (Exception ex)
+            {
+                ShowError(ex.Message);
+            }
+        }
+
+        private void BtnVerify_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var results = _engine.VerifyIntegrity();
+                Events.Clear();
+
+                foreach (var ev in results)
+                {
+                    Events.Add(ev);
+                }
+
+                SetStatus($"Doğrulama tamamlandı: {results.Count} kayıt kontrol edildi.", Brushes.DarkGreen);
+            }
+            catch (Exception ex)
+            {
+                ShowError(ex.Message);
+            }
+        }
+
+        private void BtnToggleLive_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (!_isWatching)
+                {
+                    _watcherService = new RealtimeWatcherService(
+                        _calculator,
+                        _repository,
+                        _auditLogger,
+                        _settings.DebounceMilliseconds,
+                        _settings.IncludeSubdirectories);
+
+                    _watcherService.OnIntegrityAlert += OnRealtimeAlertReceived;
+                    _watcherService.StartWatching(_monitoredDir);
+
+                    _isWatching = true;
+                    BtnToggleLive.Content = "3. Canlı İzlemeyi Durdur";
+                    BtnToggleLive.Background = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+                    SetStatus($"Canlı izleme aktif: {_monitoredDir}", Brushes.DarkOrange);
+                }
+                else
+                {
+                    StopLiveWatcher();
+                    SetStatus("Canlı izleme durduruldu.", Brushes.DimGray);
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError(ex.Message);
+            }
+        }
+
+        private void OnRealtimeAlertReceived(IntegrityEvent ev)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                Events.Insert(0, ev);
+                SetStatus($"Son Olay: [{ev.EventType.ToUpperInvariant()}] {Path.GetFileName(ev.FilePath)}", Brushes.DarkRed);
+            });
+        }
+
+        private void BtnClearGrid_Click(object sender, RoutedEventArgs e)
+        {
+            Events.Clear();
+            SetStatus("Tablo temizlendi.", Brushes.DimGray);
+        }
+
+        private void StopLiveWatcher()
+        {
+            if (_watcherService != null)
+            {
+                _watcherService.OnIntegrityAlert -= OnRealtimeAlertReceived;
+                _watcherService.StopWatching();
+                _watcherService.Dispose();
+                _watcherService = null;
+            }
+
+            _isWatching = false;
+            BtnToggleLive.Content = "3. Canlı İzlemeyi Başlat";
+            BtnToggleLive.Background = new SolidColorBrush(Color.FromRgb(217, 119, 6));
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            StopLiveWatcher();
+            base.OnClosed(e);
+        }
+
+        private void SetStatus(string message, Brush color)
+        {
+            TxtStatus.Text = message;
+            TxtStatus.Foreground = color;
+        }
+
+        private void ShowError(string message)
+        {
+            SetStatus($"Hata: {message}", Brushes.Red);
+            MessageBox.Show(message, "FIM Güvenlik / İşlem Hatası", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+
+        private static FimSettings LoadSettings(string baseDir)
+        {
+            var configuration = new ConfigurationBuilder()
+                .SetBasePath(baseDir)
+                .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+                .Build();
+
+            var settings = new FimSettings();
+            configuration.GetSection("FimSettings").Bind(settings);
+            return settings;
+        }
+
+        private static string ResolvePath(string baseDir, string configuredPath)
+        {
+            return Path.IsPathRooted(configuredPath)
+                ? Path.GetFullPath(configuredPath)
+                : Path.GetFullPath(Path.Combine(baseDir, configuredPath));
+        }
+    }
+}
