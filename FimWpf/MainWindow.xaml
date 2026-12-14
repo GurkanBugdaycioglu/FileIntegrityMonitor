@@ -1,7 +1,7 @@
 ﻿<Window x:Class="FimWpf.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="File Integrity Monitor (FIM)" Height="560" Width="960"
+        Title="File Integrity Monitor (FIM)" Height="580" Width="1020"
         WindowStartupLocation="CenterScreen" Background="#F4F6F9">
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -25,23 +25,52 @@
             </Grid>
         </Border>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-            <Button x:Name="BtnCreateBaseline" Content="1. Baseline Oluştur" Click="BtnCreateBaseline_Click" Padding="14,8" Margin="0,0,10,0" Background="#2563EB" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
-            <Button x:Name="BtnVerify" Content="2. Bütünlük Doğrula" Click="BtnVerify_Click" Padding="14,8" Margin="0,0,10,0" Background="#059669" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
-            <Button x:Name="BtnToggleLive" Content="3. Canlı İzlemeyi Başlat" Click="BtnToggleLive_Click" Padding="14,8" Margin="0,0,10,0" Background="#D97706" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
-            <Button x:Name="BtnClearGrid" Content="Tabloyu Temizle" Click="BtnClearGrid_Click" Padding="14,8" Background="#E5E7EB" Foreground="#1F2937" BorderThickness="0"/>
-        </StackPanel>
+        <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+            <Button x:Name="BtnCreateBaseline" Content="1. Baseline Oluştur" Click="BtnCreateBaseline_Click" Padding="14,8" Margin="0,0,8,4" Background="#2563EB" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+            <Button x:Name="BtnVerify" Content="2. Bütünlük Doğrula" Click="BtnVerify_Click" Padding="14,8" Margin="0,0,8,4" Background="#059669" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+            <Button x:Name="BtnUpdateSingleFile" Content="3. Tek Dosya Ekle / Güncelle" Click="BtnUpdateSingleFile_Click" Padding="14,8" Margin="0,0,8,4" Background="#4F46E5" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+            <Button x:Name="BtnToggleLive" Content="4. Canlı İzlemeyi Başlat" Click="BtnToggleLive_Click" Padding="14,8" Margin="0,0,8,4" Background="#D97706" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+            <Button x:Name="BtnExportReport" Content="Rapor Dışa Aktar" Click="BtnExportReport_Click" Padding="14,8" Margin="0,0,8,4" Background="#0F766E" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+            <Button x:Name="BtnClearGrid" Content="Tabloyu Temizle" Click="BtnClearGrid_Click" Padding="14,8" Margin="0,0,0,4" Background="#E5E7EB" Foreground="#1F2937" BorderThickness="0"/>
+        </WrapPanel>
 
         <DataGrid Grid.Row="2" x:Name="DgEvents" AutoGenerateColumns="False" IsReadOnly="True"
                   Background="White" BorderBrush="#DCE1E7" BorderThickness="1"
                   GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F6"
                   RowHeight="28" HeadersVisibility="Column">
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding EventType}" Value="Modified">
+                            <Setter Property="Background" Value="#FEE2E2"/>
+                            <Setter Property="Foreground" Value="#991B1B"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding EventType}" Value="Deleted">
+                            <Setter Property="Background" Value="#FECACA"/>
+                            <Setter Property="Foreground" Value="#7F1D1D"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding EventType}" Value="Created">
+                            <Setter Property="Background" Value="#FEF3C7"/>
+                            <Setter Property="Foreground" Value="#92400E"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding EventType}" Value="Renamed">
+                            <Setter Property="Background" Value="#FEF3C7"/>
+                            <Setter Property="Foreground" Value="#92400E"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding EventType}" Value="Unchanged">
+                            <Setter Property="Background" Value="#DCFCE7"/>
+                            <Setter Property="Foreground" Value="#166534"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
+
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Zaman" Binding="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss}'}" Width="80"/>
-                <DataGridTextColumn Header="Durum" Binding="{Binding EventType}" Width="100"/>
-                <DataGridTextColumn Header="Dosya Yolu" Binding="{Binding FilePath}" Width="280"/>
-                <DataGridTextColumn Header="Eski Hash (Baseline)" Binding="{Binding OldHash}" Width="220"/>
-                <DataGridTextColumn Header="Yeni Hash (Güncel)" Binding="{Binding NewHash}" Width="220"/>
+                <DataGridTextColumn Header="Durum" Binding="{Binding EventType}" Width="100" FontWeight="SemiBold"/>
+                <DataGridTextColumn Header="Dosya Yolu" Binding="{Binding FilePath}" Width="290"/>
+                <DataGridTextColumn Header="Eski Hash (Baseline)" Binding="{Binding OldHash}" Width="230"/>
+                <DataGridTextColumn Header="Yeni Hash (Güncel)" Binding="{Binding NewHash}" Width="230"/>
             </DataGrid.Columns>
         </DataGrid>
 

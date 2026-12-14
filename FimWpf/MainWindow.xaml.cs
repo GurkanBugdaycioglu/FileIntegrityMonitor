@@ -135,6 +135,72 @@ namespace FimWpf
             }
         }
 
+        private void BtnUpdateSingleFile_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "Baseline'a Eklenecek veya Güncellenecek Dosyayı Seçin",
+                InitialDirectory = _monitoredDir
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    string selectedPath = Path.GetFullPath(dialog.FileName);
+                    _engine.AddOrUpdateFile(selectedPath);
+
+                    if (!selectedPath.StartsWith(Path.GetFullPath(_monitoredDir), StringComparison.OrdinalIgnoreCase))
+                    {
+                        SetStatus($"Dosya baseline'a eklendi (Uyarı: Seçilen dosya izlenen klasör dışında).", Brushes.DarkOrange);
+                    }
+                    else
+                    {
+                        SetStatus($"Başarılı: '{Path.GetFileName(selectedPath)}' baseline kaydına işlendi.", Brushes.DarkGreen);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ShowError(ex.Message);
+                }
+            }
+        }
+
+        private void BtnExportReport_Click(object sender, RoutedEventArgs e)
+        {
+            if (Events.Count == 0)
+            {
+                MessageBox.Show("Dışa aktarılacak olay kaydı bulunmuyor. Önce doğrulama yapın veya canlı izleme çalıştırın.",
+                    "Bilgi", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Bütünlük Raporunu Kaydet",
+                Filter = "HTML Raporu (*.html)|*.html|CSV Dosyası (*.csv)|*.csv",
+                FileName = $"FIM_Report_{DateTime.Now:yyyyMMdd_HHmmss}"
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    string ext = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+                    IReportExporter exporter = ext == ".csv"
+                        ? new CsvReportExporter()
+                        : new HtmlReportExporter();
+
+                    exporter.Export(Events, dialog.FileName);
+                    SetStatus($"Rapor başarıyla kaydedildi: {dialog.FileName}", Brushes.DarkGreen);
+                }
+                catch (Exception ex)
+                {
+                    ShowError(ex.Message);
+                }
+            }
+        }
+
         private void OnRealtimeAlertReceived(IntegrityEvent ev)
         {
             Dispatcher.Invoke(() =>
