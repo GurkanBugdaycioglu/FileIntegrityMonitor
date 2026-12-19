@@ -1,10 +1,11 @@
-using System;
-using System.IO;
-using System.Text;
 using FimCore.Interfaces;
 using FimCore.Models;
 using FimCore.Services;
 using Microsoft.Extensions.Configuration;
+using System;
+using System.IO;
+using System.Runtime;
+using System.Text;
 
 namespace FimConsole
 {
@@ -29,6 +30,8 @@ namespace FimConsole
             IBaselineRepository repository = new CsvBaselineRepository(baselineFilePath, signer);
             IAuditLogger auditLogger = new FileAuditLogger(auditLogPath);
             FimEngine engine = new FimEngine(calculator, repository, auditLogger);
+            string simpleLogPath = ResolvePath(baseDir, settings.SimpleAuditLogFilePath);
+            auditLogger = new FileAuditLogger(auditLogPath, simpleLogPath, monitoredDir);
 
             while (true)
             {

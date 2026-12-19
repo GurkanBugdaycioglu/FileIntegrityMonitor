@@ -45,6 +45,8 @@ namespace FimWpf
             _repository = new CsvBaselineRepository(baselineFilePath, signer);
             _auditLogger = new FileAuditLogger(auditLogPath);
             _engine = new FimEngine(_calculator, _repository, _auditLogger);
+            string simpleLogPath = ResolvePath(baseDir, _settings.SimpleAuditLogFilePath);
+            _auditLogger = new FileAuditLogger(auditLogPath, simpleLogPath, _monitoredDir);
         }
 
         private void BtnSelectFolder_Click(object sender, RoutedEventArgs e)
@@ -91,6 +93,7 @@ namespace FimWpf
 
                 foreach (var ev in results)
                 {
+                    PopulateShortPath(ev);
                     Events.Add(ev);
                 }
 
@@ -205,9 +208,50 @@ namespace FimWpf
         {
             Dispatcher.Invoke(() =>
             {
+                PopulateShortPath(ev);
                 Events.Insert(0, ev);
                 SetStatus($"Son Olay: [{ev.EventType.ToUpperInvariant()}] {Path.GetFileName(ev.FilePath)}", Brushes.DarkRed);
             });
+        }
+
+        private void PopulateShortPath(IntegrityEvent ev)
+        {
+            string basePath = Path.GetFullPath(_monitoredDir);
+
+            if (ev.FilePath.Contains(" -> "))
+            {
+                string[] parts = ev.FilePath.Split(" -> ", 2, StringSplitOptions.None);
+                ev.ShortFilePath = $"{ShortenSinglePath(parts[0], basePath)} -> {ShortenSinglePath(parts[1], basePath)}";
+            }
+            else
+            {
+                ev.ShortFilePath = ShortenSinglePath(ev.FilePath, basePath);
+            }
+        }
+
+        private static string ShortenSinglePath(string path, string basePath)
+        {
+            string trimmed = path.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+                return trimmed;
+
+            string normalizedTarget = Path.GetFullPath(trimmed);
+            return normalizedTarget.StartsWith(basePath, StringComparison.OrdinalIgnoreCase)
+                ? Path.GetRelativePath(basePath, normalizedTarget)
+                : trimmed;
+        }
+
+        private void ViewMode_Changed(object sender, RoutedEventArgs e)
+        {
+            if (ColShortPath == null || ColFullPath == null || ColOldHash == null || ColNewHash == null)
+                return;
+
+            bool isDetailed = RbDetailedView.IsChecked == true;
+
+            ColShortPath.Visibility = isDetailed ? Visibility.Collapsed : Visibility.Visible;
+            ColFullPath.Visibility = isDetailed ? Visibility.Visible : Visibility.Collapsed;
+            ColOldHash.Visibility = isDetailed ? Visibility.Visible : Visibility.Collapsed;
+            ColNewHash.Visibility = isDetailed ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void BtnClearGrid_Click(object sender, RoutedEventArgs e)
