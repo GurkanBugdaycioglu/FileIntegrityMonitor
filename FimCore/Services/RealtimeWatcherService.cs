@@ -1,8 +1,4 @@
-using System;
 using System.Collections.Concurrent;
-using System.IO;
-using System.Linq;
-using System.Threading;
 using FimCore.Interfaces;
 using FimCore.Models;
 
@@ -17,6 +13,8 @@ namespace FimCore.Services
         private FileSystemWatcher? _watcher;
         private readonly int _debounceMs;
         private readonly bool _includeSubdirectories;
+        private readonly ExclusionRuleMatcher _exclusionMatcher;
+        private string? _monitoredDirectory;
 
         public event Action<IntegrityEvent>? OnIntegrityAlert;
 
@@ -25,20 +23,22 @@ namespace FimCore.Services
             IBaselineRepository repository,
             IAuditLogger auditLogger,
             int debounceMilliseconds = 300,
-            bool includeSubdirectories = true)
+            bool includeSubdirectories = true,
+            ExclusionRuleMatcher? exclusionMatcher = null)
         {
             _hashCalculator = hashCalculator;
             _repository = repository;
             _auditLogger = auditLogger;
             _debounceMs = debounceMilliseconds;
             _includeSubdirectories = includeSubdirectories;
+            _exclusionMatcher = exclusionMatcher ?? new ExclusionRuleMatcher();
         }
 
         public void StartWatching(string targetDirectory)
         {
             if (!Directory.Exists(targetDirectory))
                 throw new DirectoryNotFoundException($"İzlenecek klasör bulunamadı: {targetDirectory}");
-
+            _monitoredDirectory = Path.GetFullPath(targetDirectory);
             _watcher = new FileSystemWatcher(Path.GetFullPath(targetDirectory))
             {
                 IncludeSubdirectories = true,
@@ -68,7 +68,7 @@ namespace FimCore.Services
             DateTime now = DateTime.UtcNow;
             if (_lastEventTimes.TryGetValue(fullPath, out DateTime lastTime))
             {
-                if ((now - lastTime).TotalMilliseconds < 300)
+                if ((now - lastTime).TotalMilliseconds < _debounceMs)
                     return true;
             }
             _lastEventTimes[fullPath] = now;
@@ -77,6 +77,7 @@ namespace FimCore.Services
 
         private void OnFileCreated(object sender, FileSystemEventArgs e)
         {
+            if (_exclusionMatcher.IsExcluded(e.FullPath, _monitoredDirectory)) return;
             if (Directory.Exists(e.FullPath) || IsDebounced(e.FullPath)) return;
 
             string? newHash = ComputeHashWithRetry(e.FullPath);
@@ -94,6 +95,7 @@ namespace FimCore.Services
 
         private void OnFileChanged(object sender, FileSystemEventArgs e)
         {
+            if (_exclusionMatcher.IsExcluded(e.FullPath, _monitoredDirectory)) return;
             if (Directory.Exists(e.FullPath) || IsDebounced(e.FullPath)) return;
 
             string? currentHash = ComputeHashWithRetry(e.FullPath);
@@ -120,6 +122,7 @@ namespace FimCore.Services
 
         private void OnFileDeleted(object sender, FileSystemEventArgs e)
         {
+            if (_exclusionMatcher.IsExcluded(e.FullPath, _monitoredDirectory)) return;
             if (IsDebounced(e.FullPath)) return;
 
             var entries = _repository.LoadAll();
@@ -139,6 +142,7 @@ namespace FimCore.Services
 
         private void OnFileRenamed(object sender, RenamedEventArgs e)
         {
+            if (_exclusionMatcher.IsExcluded(e.OldFullPath, _monitoredDirectory) && _exclusionMatcher.IsExcluded(e.FullPath, _monitoredDirectory)) return;
             if (IsDebounced(e.FullPath)) return;
 
             var entries = _repository.LoadAll();
@@ -183,4 +187,5 @@ namespace FimCore.Services
 
         public void Dispose() => StopWatching();
     }
+
 }

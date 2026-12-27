@@ -9,5 +9,7 @@
         public string SigningSecretKey { get; set; } = "FIM-Secret-Signing-Key-2026!";
         public int DebounceMilliseconds { get; set; } = 300;
         public bool IncludeSubdirectories { get; set; } = true;
+        public List<string> ExcludedExtensions { get; set; } = new() { ".tmp", ".log", ".bak", ".swp" };
+        public List<string> ExcludedFolders { get; set; } = new() { ".git", "bin", "obj" };
     }
 }

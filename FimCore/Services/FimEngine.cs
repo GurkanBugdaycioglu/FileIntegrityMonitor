@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using FimCore.Interfaces;
 using FimCore.Models;
 
@@ -12,12 +8,14 @@ namespace FimCore.Services
         private readonly IHashCalculator _hashCalculator;
         private readonly IBaselineRepository _repository;
         private readonly IAuditLogger _auditLogger;
+        private readonly ExclusionRuleMatcher _exclusionMatcher;
 
-        public FimEngine(IHashCalculator hashCalculator, IBaselineRepository repository, IAuditLogger auditLogger)
+        public FimEngine(IHashCalculator hashCalculator, IBaselineRepository repository, IAuditLogger auditLogger, ExclusionRuleMatcher? exclusionMatcher = null)
         {
             _hashCalculator = hashCalculator;
             _repository = repository;
             _auditLogger = auditLogger;
+            _exclusionMatcher = exclusionMatcher ?? new ExclusionRuleMatcher();
         }
         public int CreateBaseline(string targetDirectory)
         {
@@ -31,6 +29,8 @@ namespace FimCore.Services
 
             foreach (string filePath in Directory.EnumerateFiles(fullDirectoryPath, "*", SearchOption.AllDirectories))
             {
+                if (_exclusionMatcher.IsExcluded(filePath, fullDirectoryPath))
+                    continue;
                 string hash = _hashCalculator.ComputeHash(filePath);
                 entries.Add(new BaselineEntry
                 {
@@ -71,13 +71,16 @@ namespace FimCore.Services
 
             _repository.SaveAll(entries);
         }
-        public List<IntegrityEvent> VerifyIntegrity()
+        public List<IntegrityEvent> VerifyIntegrity(string? monitoredDirectory = null)
         {
             var events = new List<IntegrityEvent>();
             var entries = _repository.LoadAll();
 
             foreach (var entry in entries)
             {
+                if (_exclusionMatcher.IsExcluded(entry.FilePath, monitoredDirectory))
+                    continue;
+
                 if (!File.Exists(entry.FilePath))
                 {
                     var deletedEvent = new IntegrityEvent
