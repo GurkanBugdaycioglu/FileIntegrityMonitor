@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -17,6 +16,7 @@ namespace FimWpf
         private readonly IHashCalculator _calculator;
         private readonly IBaselineRepository _repository;
         private readonly IAuditLogger _auditLogger;
+        private readonly ExclusionRuleMatcher _exclusionMatcher;
         private readonly FimEngine _engine;
 
         private RealtimeWatcherService? _watcherService;
@@ -44,7 +44,8 @@ namespace FimWpf
             IBaselineSigner signer = new HmacBaselineSigner(_settings.SigningSecretKey);
             _repository = new CsvBaselineRepository(baselineFilePath, signer);
             _auditLogger = new FileAuditLogger(auditLogPath);
-            _engine = new FimEngine(_calculator, _repository, _auditLogger);
+            _exclusionMatcher = new ExclusionRuleMatcher(_settings.ExcludedExtensions, _settings.ExcludedFolders);
+            _engine = new FimEngine(_calculator, _repository, _auditLogger, _exclusionMatcher);
             string simpleLogPath = ResolvePath(baseDir, _settings.SimpleAuditLogFilePath);
             _auditLogger = new FileAuditLogger(auditLogPath, simpleLogPath, _monitoredDir);
         }
@@ -88,7 +89,7 @@ namespace FimWpf
         {
             try
             {
-                var results = _engine.VerifyIntegrity();
+                var results = _engine.VerifyIntegrity(_monitoredDir);
                 Events.Clear();
 
                 foreach (var ev in results)
@@ -116,7 +117,8 @@ namespace FimWpf
                         _repository,
                         _auditLogger,
                         _settings.DebounceMilliseconds,
-                        _settings.IncludeSubdirectories);
+                        _settings.IncludeSubdirectories,
+                        _exclusionMatcher);
 
                     _watcherService.OnIntegrityAlert += OnRealtimeAlertReceived;
                     _watcherService.StartWatching(_monitoredDir);

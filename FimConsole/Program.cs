@@ -2,9 +2,6 @@ using FimCore.Interfaces;
 using FimCore.Models;
 using FimCore.Services;
 using Microsoft.Extensions.Configuration;
-using System;
-using System.IO;
-using System.Runtime;
 using System.Text;
 
 namespace FimConsole
@@ -22,14 +19,14 @@ namespace FimConsole
             string monitoredDir = ResolvePath(baseDir, settings.MonitoredDirectory);
             string baselineFilePath = ResolvePath(baseDir, settings.BaselineFilePath);
             string auditLogPath = ResolvePath(baseDir, settings.AuditLogFilePath);
-
             EnsureSampleEnvironment(monitoredDir);
 
             IHashCalculator calculator = new Sha256HashCalculator();
             IBaselineSigner signer = new HmacBaselineSigner(settings.SigningSecretKey);
             IBaselineRepository repository = new CsvBaselineRepository(baselineFilePath, signer);
             IAuditLogger auditLogger = new FileAuditLogger(auditLogPath);
-            FimEngine engine = new FimEngine(calculator, repository, auditLogger);
+            var exclusionMatcher = new ExclusionRuleMatcher(settings.ExcludedExtensions, settings.ExcludedFolders);
+            FimEngine engine = new FimEngine(calculator, repository, auditLogger, exclusionMatcher);
             string simpleLogPath = ResolvePath(baseDir, settings.SimpleAuditLogFilePath);
             auditLogger = new FileAuditLogger(auditLogPath, simpleLogPath, monitoredDir);
 
@@ -63,7 +60,7 @@ namespace FimConsole
                             break;
 
                         case "2":
-                            var events = engine.VerifyIntegrity();
+                            var events = engine.VerifyIntegrity(monitoredDir);
                             Console.WriteLine("\n--- DOĞRULAMA SONUÇLARI ---");
                             if (events.Count == 0)
                             {
@@ -96,7 +93,7 @@ namespace FimConsole
                             break;
 
                         case "4":
-                            RunRealtimeMonitor(calculator, repository, auditLogger, monitoredDir, settings);
+                            RunRealtimeMonitor(calculator, repository, auditLogger, monitoredDir, settings, exclusionMatcher);
                             continue;
 
                         case "0":
@@ -145,7 +142,8 @@ namespace FimConsole
             IBaselineRepository repository,
             IAuditLogger auditLogger,
             string monitoredDir,
-            FimSettings settings)
+            FimSettings settings,
+            ExclusionRuleMatcher exclusionMatcher)
         {
             Console.Clear();
             Console.ForegroundColor = ConsoleColor.Cyan;
