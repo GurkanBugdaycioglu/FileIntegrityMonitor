@@ -259,6 +259,7 @@ namespace FimWpf
             ColFullPath.Visibility = isDetailed ? Visibility.Visible : Visibility.Collapsed;
             ColOldHash.Visibility = isDetailed ? Visibility.Visible : Visibility.Collapsed;
             ColNewHash.Visibility = isDetailed ? Visibility.Visible : Visibility.Collapsed;
+            _eventsView?.Refresh();
         }
 
         private void BtnClearGrid_Click(object sender, RoutedEventArgs e)
@@ -334,10 +335,18 @@ namespace FimWpf
             string searchText = TxtSearch.Text.Trim();
             if (!string.IsNullOrEmpty(searchText))
             {
-                bool matchesFullPath = ev.FilePath.Contains(searchText, StringComparison.OrdinalIgnoreCase);
-                bool matchesShortPath = ev.ShortFilePath.Contains(searchText, StringComparison.OrdinalIgnoreCase);
+                bool matchesFullPath = ev.FilePath?.Contains(searchText, StringComparison.OrdinalIgnoreCase) == true;
+                bool matchesShortPath = ev.ShortFilePath?.Contains(searchText, StringComparison.OrdinalIgnoreCase) == true;
 
-                if (!matchesFullPath && !matchesShortPath)
+                bool matchesHash = false;
+                if (RbDetailedView?.IsChecked == true)
+                {
+                    bool matchesOldHash = ev.OldHash?.Contains(searchText, StringComparison.OrdinalIgnoreCase) == true;
+                    bool matchesNewHash = ev.NewHash?.Contains(searchText, StringComparison.OrdinalIgnoreCase) == true;
+                    matchesHash = matchesOldHash || matchesNewHash;
+                }
+
+                if (!matchesFullPath && !matchesShortPath && !matchesHash)
                     return false;
             }
 
