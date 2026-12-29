@@ -7,6 +7,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -39,7 +40,36 @@
             </StackPanel>
         </WrapPanel>
 
-        <DataGrid Grid.Row="2" x:Name="DgEvents" AutoGenerateColumns="False" IsReadOnly="True"
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
+            <TextBlock Text="Ara:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" Foreground="#374151"/>
+            <TextBox x:Name="TxtSearch"
+                 Width="240"
+                 Padding="6,4"
+                 Margin="0,0,12,0"
+                 VerticalContentAlignment="Center"
+                 TextChanged="FilterControl_Changed"/>
+
+            <TextBlock Text="Durum:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" Foreground="#374151"/>
+            <ComboBox x:Name="CmbStatusFilter"
+                  Width="130"
+                  Padding="6,4"
+                  Margin="0,0,10,0"
+                  SelectedIndex="0"
+                  SelectionChanged="FilterControl_Changed">
+                <ComboBoxItem Content="Tümü"/>
+                <ComboBoxItem Content="Modified"/>
+                <ComboBoxItem Content="Deleted"/>
+                <ComboBoxItem Content="Created"/>
+                <ComboBoxItem Content="Renamed"/>
+                <ComboBoxItem Content="Unchanged"/>
+            </ComboBox>
+
+            <Button Content="Filtreyi Temizle"
+                Padding="10,4"
+                Click="BtnClearFilter_Click"/>
+        </StackPanel>
+
+        <DataGrid Grid.Row="3" x:Name="DgEvents" AutoGenerateColumns="False" IsReadOnly="True"
                   Background="White" BorderBrush="#DCE1E7" BorderThickness="1"
                   GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F6"
                   RowHeight="28" HeadersVisibility="Column">
@@ -80,7 +110,7 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <Border Grid.Row="3" Background="White" CornerRadius="4" Padding="10,6" Margin="0,12,0,0" BorderBrush="#DCE1E7" BorderThickness="1">
+        <Border Grid.Row="4" Background="White" CornerRadius="4" Padding="10,6" Margin="0,12,0,0" BorderBrush="#DCE1E7" BorderThickness="1">
             <TextBlock x:Name="TxtStatus" Text="Hazır." Foreground="#374151" FontWeight="Medium"/>
         </Border>
     </Grid>

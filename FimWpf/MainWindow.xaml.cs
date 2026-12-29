@@ -1,12 +1,15 @@
-﻿using System.Collections.ObjectModel;
-using System.IO;
-using System.Windows;
-using System.Windows.Media;
-using FimCore.Interfaces;
+﻿using FimCore.Interfaces;
 using FimCore.Models;
 using FimCore.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
 
 namespace FimWpf
 {
@@ -18,7 +21,7 @@ namespace FimWpf
         private readonly IAuditLogger _auditLogger;
         private readonly ExclusionRuleMatcher _exclusionMatcher;
         private readonly FimEngine _engine;
-
+        private readonly ICollectionView _eventsView;
         private RealtimeWatcherService? _watcherService;
         private bool _isWatching;
         private string _monitoredDir;
@@ -29,6 +32,8 @@ namespace FimWpf
         {
             InitializeComponent();
             DgEvents.ItemsSource = Events;
+            _eventsView = CollectionViewSource.GetDefaultView(Events);
+            _eventsView.Filter = FilterEvents;
 
             string baseDir = AppContext.BaseDirectory;
             _settings = LoadSettings(baseDir);
@@ -312,6 +317,42 @@ namespace FimWpf
             return Path.IsPathRooted(configuredPath)
                 ? Path.GetFullPath(configuredPath)
                 : Path.GetFullPath(Path.Combine(baseDir, configuredPath));
+        }
+
+        private bool FilterEvents(object obj)
+        {
+            if (obj is not IntegrityEvent ev)
+                return false;
+
+            string selectedStatus = (CmbStatusFilter.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Tümü";
+            if (!string.Equals(selectedStatus, "Tümü", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(ev.EventType, selectedStatus, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            string searchText = TxtSearch.Text.Trim();
+            if (!string.IsNullOrEmpty(searchText))
+            {
+                bool matchesFullPath = ev.FilePath.Contains(searchText, StringComparison.OrdinalIgnoreCase);
+                bool matchesShortPath = ev.ShortFilePath.Contains(searchText, StringComparison.OrdinalIgnoreCase);
+
+                if (!matchesFullPath && !matchesShortPath)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private void FilterControl_Changed(object sender, EventArgs e)
+        {
+            _eventsView?.Refresh();
+        }
+
+        private void BtnClearFilter_Click(object sender, RoutedEventArgs e)
+        {
+            TxtSearch.Clear();
+            CmbStatusFilter.SelectedIndex = 0;
         }
     }
 }
